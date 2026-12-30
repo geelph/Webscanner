@@ -1,5 +1,63 @@
 # 更新日志
 
+## 未发布
+
+### 🧪 每日 CVE 检测更新（2026-12-30）
+- 同步 nuclei-templates 上游 main（38ca652，v10.5.5 之后）新增模板 9 个：CVE-2026-102738（NPMplus 路径穿越）、CVE-2026-108107（PHPNuxBill SQL 注入）、CVE-2026-11964（WordPress User Registration 认证绕过）、CVE-2026-150156（OpenCloud 代理认证绕过）、CVE-2026-156125（Snipe-IT 认证绕过）、Milvus 未授权配置泄露、LubeLogger/Quickwit/Warpgate 面板指纹；另同步 3 个实质更新（IBM API Connect 大小写匹配修复、CVE-2024-5806、CVE-2026-110355），跳过 3667 个仅 EPSS/签名元数据的 churn 更新
+- 新增内置版本检测模板 3 个：PaperCut NG/MF CVE-2026-160619 等 7 个漏洞（26.x ≤26.0.7 / 25.x ≤25.0.14 / 24.x 及更早，修复 26.0.8 / 25.0.15）、SonicWall SMA1000 CVE-2026-152654（12.4.x ≤12.4.3-03670，KEV，修复 12.4.3-04052）、Movable Type CVE-2026-139968（修复 9.3.3 / 9.0.13 / 8.8.9，KEV）；均为指纹/版本检测，不发送利用载荷
+- 模板总数 11892 → 11904（nuclei 11869、builtin 35）
+
+### 🧪 每日 CVE 检测更新（2026-12-29）
+- 新增内置版本检测模板 2 个：Apache ActiveMQ Classic CVE-2026-149118（5.14.0-5.19.12 / 6.0.0-6.4.0，WebSocket 未授权 RCE）、HestiaCP CVE-2026-160185（1.10.0-1.10.5，FTP 路径命令注入提权）；均为指纹/版本检测，不发送利用载荷
+- nuclei-templates 上游仍为 v10.5.5（其后仅 EPSS/签名/checksum/WordPress 插件版本等 chore 提交），无新模板同步
+- 重建 PoC 索引：补入 28 个已在仓库中但未被旧索引收录的 nuclei 模板、清理 3 个过期索引分片，模板总数 11862 → 11892
+
+## v14.7.0
+
+**模板大同步与防御侧升级**：PoC 模板增至 11862 个，误报治理与稳定性全面加固。
+
+### 🧪 检测扩面
+- 同步 nuclei-templates 最新版：模板 8595 → 11862（+3267），2026 年 CVE 模板 237 → 856
+- 新增指纹（technologies）1221、osint 1077、cves 803、misconfiguration 60、exposed-panels 56 等分类模板
+- 新增 Proxmox VE CVE-2026-157312 内置检测模板：识别 VE 7/8 面板（无修复包分支）即命中提示，VE 9 需主机核对 spiceterm/vncterm 版本
+
+### 🎯 准确性与误报治理
+- 误报库默认套用（存在时），`--no-fp` 可关闭；误报套用前移到攻击链组装之前
+- 置信度按证据分级：回连/双轮确认/报错签名为确认，版本/指纹/签名推断为疑似
+- PoC DSL duration/response_time 填真实耗时，未知字段加载期计数告警
+- 指纹预筛选报告跳过模板数与原因分布，标注覆盖损失
+- 误报规则 90 天过期、命中审计，category 作用域需二次确认
+- 回归场景扩至 10 个（新增软 404/WAF/文档/SPA/时延抖动陷阱），按模块输出 FP/FN，`--ci-gate` 门槛
+
+### ⚡ 稳定性与性能
+- `-t/--threads` 取消 256 上限，连接池随线程数放大，Web UI/GUI 同步无上限
+- 响应流式读取默认 5MB 上限并标注截断，总 deadline 默认 timeout×3
+- 请求预算尝试即计数（含失败重试），失败分类统计
+- POST/PATCH 默认不重试，429 Retry-After 全局退避，连续 403/429 熔断暂停
+- 模块软超时 `--module-timeout`，超时记 incomplete 不拖住整扫
+- 缓存失败不永久缓存（30s TTL），软 404 相似度改 ratio 同口径，缓存 LRU 上限
+- 爬虫 URL 规范化去重、sitemap/robots 种子、JS 路由提取，检查点增量落盘
+
+## v14.6.0
+
+**优化升级**：回归量化、提速、检测扩面与交付体验，模块增至 90 个。
+
+### 🎯 质量与提速
+- 真实场景回归与误报量化：5 场景自动回归，检出率/误报率/精确率量化表，`--min-recall/--max-fp` 门禁
+- 模板按指纹预筛选：`--poc-prefilter [strict|prioritize]`，只跑匹配指纹的 PoC 模板
+- headless 模板执行器：`--headless`，Playwright 可选依赖，未装优雅跳过并提示
+
+### 🧪 检测扩面
+- GraphQL/JWT 检测模块：GraphQL 内省/批量/字段建议，JWT alg=none/弱密钥离线校验/kid 注入特征/exp 异常（只检测）
+- 扫描对比报告：`--diff-reports OLD NEW`，新增/已修复/持续三分类
+
+### 📦 交付与体验
+- pip 命令入口：`webscanner` console_scripts
+- 发布自动化：打 `v*.*.*` tag 自动测试、打包 zip 并发布 Release
+- Web UI 升级：任务队列可视化、结果筛选 API、报告内嵌预览
+- 插件市场做实：AST 审查加固、版本比较、统一 API 与 CLI search
+- 英文 README（README.en.md）；main.py 参数解析拆分至 core/cli_args.py
+
 ## v14.5.0
 
 **功能大更新**：资产发现、检测扩面、效率与交付全面升级，模块增至 88 个。

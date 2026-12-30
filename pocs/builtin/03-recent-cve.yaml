@@ -1,0 +1,247 @@
+id: wvs-proxmox-cve-2026-157312
+info:
+  name: Proxmox VE 控制台逃逸 (CVE-2026-157312 / spiceterm 堆溢出) 版本检测
+  author: huocai250
+  severity: critical
+  category: 权限提升
+  description: |
+    检测 Proxmox VE 面板版本。VE 7/8 无修复包（spiceterm 3.3.1/vncterm 1.8.2 及更早），
+    VE 9 需 spiceterm>=3.4.3、vncterm>=1.9.3。本模板只做指纹/版本检测，不发送利用载荷；
+    VE 9 面板版本无法区分包补丁级别，命中后需在主机上核对 dpkg -l spiceterm vncterm。
+  reference:
+    - https://corgea.com/research/proxmox-spiceterm-vncterm-console-host-root-cve-2026-157312-december-2026
+  tags: cve,cve2026,proxmox,privesc,version-check
+  metadata:
+    product: [proxmox]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "Proxmox Virtual Environment</title>"
+      - type: regex
+        part: body
+        regex:
+          - "pvemanagerlib\\.js\\?ver=[78]\\.[0-9]+"
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - "pvemanagerlib\\.js\\?(ver=[0-9.]+-[0-9]+)"
+---
+id: wvs-activemq-cve-2026-149118
+info:
+  name: Apache ActiveMQ Classic WebSocket 未授权 RCE (CVE-2026-149118) 版本检测
+  author: huocai250
+  severity: critical
+  category: 远程代码执行
+  description: |
+    检测 ActiveMQ Classic 控制台暴露的版本。5.14.0-5.19.12 与 6.0.0-6.4.0
+    在启用 ws/wss transportConnector 且可达时，WebSocket 子协议协商未限制
+    transport factory 选择，未授权即可远程代码执行；修复版 5.19.13 / 6.4.1。
+    本模板只做指纹/版本检测，不发送 WebSocket 升级或任何利用载荷；控制台
+    需登录时版本不可见、不会命中，未命中不等于安全，需在主机上核对 broker
+    版本与 activemq.xml 是否启用 ws/wss 连接器。
+  reference:
+    - https://www.cve.org/CVERecord?id=CVE-2026-149118
+    - https://corgea.com/research/activemq-websocket-subprotocol-pre-auth-rce-cve-2026-149118-december-2026
+  tags: cve,cve2026,activemq,apache,rce,version-check
+  metadata:
+    product: [activemq]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/admin/"
+      - "{{BaseURL}}/"
+    stop-at-first-match: true
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "Apache ActiveMQ"
+      - type: regex
+        part: body
+        regex:
+          - "(?i)Version</td>\\s*<td>\\s*<b>(5\\.(?:1[4-8]\\.\\d+|19\\.(?:[0-9]|1[0-2]))|6\\.(?:[0-3]\\.\\d+|4\\.0))</b>"
+          - "(?i)ActiveMQ[^<]{0,80}Version[:\\s]+(5\\.(?:1[4-8]\\.\\d+|19\\.(?:[0-9]|1[0-2]))|6\\.(?:[0-3]\\.\\d+|4\\.0))\\b"
+        condition: or
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - "(?i)Version</td>\\s*<td>\\s*<b>([0-9.]+)</b>"
+---
+id: wvs-hestiacp-cve-2026-160185
+info:
+  name: HestiaCP FTP 路径命令注入提权 (CVE-2026-160185) 版本检测
+  author: huocai250
+  severity: critical
+  category: 权限提升
+  description: |
+    检测 HestiaCP 登录页静态资源 URL 暴露的版本（?v=<VERSION>）。
+    1.10.0-1.10.5 的 v-change-web-domain-ftp-path 未校验 ftp_path，
+    普通面板用户（有 Web 域名与 FTP 账号）可命令注入以 root 执行；
+    1.10.6 修复该问题（含同批 CVE-2026-160184），但 1.10.9 及更早
+    仍有后续批次漏洞，建议直接升 1.10.11。本模板只做指纹/版本检测，
+    不登录、不发送注入载荷；DEBUG_MODE 等非发布安装不打印版本时不会
+    命中，未命中不等于安全，需在主机上核对 dpkg -s hestia 版本。
+  reference:
+    - https://github.com/hestiacp/hestiacp/security/advisories/GHSA-jhgf-cvhh-vr4x
+    - https://kyberkit.com/en/articles/hestiacp-cve-2026-160185-ftp-account-to-root
+  tags: cve,cve2026,hestiacp,hestia,panel,privesc,version-check
+  metadata:
+    product: [hestiacp, hestia]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/login/"
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "Hestia Control Panel"
+      - type: regex
+        part: body
+        regex:
+          - "\\?v=(1\\.10\\.[0-5])\\b"
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - "\\?v=([0-9.]+)"
+---
+id: wvs-papercut-cve-2026-160619
+info:
+  name: PaperCut NG/MF 反序列化 RCE 链 (CVE-2026-160619 等 7 个) 版本检测
+  author: huocai250
+  severity: critical
+  category: 远程代码执行
+  description: |
+    检测 PaperCut NG/MF 登录页暴露的版本。2026-12-28 厂商公告 7 个漏洞
+    (CVE-2026-160616~160621、CVE-2026-150054)，其中 CVE-2026-160619
+    Java 反序列化与 CVE-2026-160620 Unicode 提权均为 CVSS 9.2，已有针对
+    互联网暴露服务器的定向攻击且可链式 RCE。受影响：26.x <=26.0.7、
+    25.x <=25.0.14、24.x 及更早（无修复）；修复版 26.0.8 / 25.0.15
+    (Linux/macOS 建议直接升 26.0.8)。本模板只做指纹/版本检测，不发送
+    任何利用载荷；登录页不打印版本时不会命中，未命中不等于安全，
+    需在管理界面 About > Version info 核对版本。
+  reference:
+    - https://www.cve.org/CVERecord?id=CVE-2026-160619
+    - https://ar.tenable.com/blog/frequently-asked-questions-about-papercut-ngmf-zero-day-vulnerabilities
+  tags: cve,cve2026,papercut,rce,version-check
+  metadata:
+    product: [papercut]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/user"
+      - "{{BaseURL}}/admin"
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "PaperCut"
+      - type: regex
+        part: body
+        regex:
+          - "(?i)(?:version|ver\\.?|v)\\s*[:]?\\s*(26\\.0\\.[0-7]|25\\.0\\.(?:[0-9]|1[0-4])|2[0-4]\\.[0-9]+\\.[0-9]+)\\b"
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - "(?i)(?:version|ver\\.?|v)\\s*[:]?\\s*([0-9]+\\.[0-9]+\\.[0-9]+)\\b"
+---
+id: wvs-sonicwall-sma-cve-2026-152654
+info:
+  name: SonicWall SMA1000 管理 API 认证绕过 (CVE-2026-152654) 版本检测
+  author: huocai250
+  severity: critical
+  category: 认证绕过
+  description: |
+    检测 SonicWall SMA1000 (6210/7210/8200v) 暴露的固件构建号。
+    12.4.3-03670 及更早 12.4.x 构建的管理控制台 REST API 可未授权绕过
+    认证、读写设备配置，CVSS 9.8，2026-12-28 已列入 CISA KEV（在野利用）；
+    修复构建 12.4.3-04052，12.5.x 与 SMA 100 系列不受影响。本模板只做
+    指纹/版本检测，不调用管理 API、不发送绕过载荷；页面不打印构建号时
+    不会命中，未命中不等于安全，需在控制台核对固件版本。
+  reference:
+    - https://www.cve.org/CVERecord?id=CVE-2026-152654
+    - https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+  tags: cve,cve2026,sonicwall,sma,auth-bypass,kev,version-check
+  metadata:
+    product: [sonicwall, sma]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/"
+      - "{{BaseURL}}/workplace/home.action"
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "SonicWall"
+      - type: regex
+        part: body
+        regex:
+          - "12\\.4\\.[0-3]-0[0-3][0-9]{3}\\b"
+    extractors:
+      - type: regex
+        part: body
+        group: 0
+        regex:
+          - "12\\.[0-9]+\\.[0-9]+-[0-9]+\\b"
+---
+id: wvs-movabletype-cve-2026-139968
+info:
+  name: Movable Type 未授权 Perl 代码执行 (CVE-2026-139968) 版本检测
+  author: huocai250
+  severity: critical
+  category: 远程代码执行
+  description: |
+    检测 Movable Type 登录页暴露的版本。Listing Framework / Data API
+    代码注入可未授权执行 Perl 代码，CVSS 9.8，厂商已观察到在野攻击，
+    2026-12-28 列入 CISA KEV。受影响 5.1 起未修复版本；修复版
+    9.3.3 / 9.0.13 / 8.8.9（Premium 另有 2.21）。本模板只做指纹/版本
+    检测，不调用 Data API、不发送注入载荷；登录页不打印版本时不会
+    命中，未命中不等于安全，需在后台核对版本。
+  reference:
+    - https://www.cve.org/CVERecord?id=CVE-2026-139968
+    - https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+  tags: cve,cve2026,movable-type,sixapart,rce,kev,version-check
+  metadata:
+    product: [movable_type, movable-type]
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/mt/admin"
+      - "{{BaseURL}}/cgi-bin/mt/mt.cgi"
+      - "{{BaseURL}}/mt/mt.cgi"
+      - "{{BaseURL}}/mt.cgi"
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "Movable Type"
+      - type: regex
+        part: body
+        regex:
+          - "Movable Type[^<]{0,40}?(9\\.3\\.[0-2]|9\\.0\\.(?:[0-9]|1[0-2])|8\\.8\\.[0-8]|8\\.[0-7]\\.[0-9]+|9\\.[12]\\.[0-9]+|[5-7]\\.[0-9]+\\.[0-9]+)\\b"
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - "Movable Type[^<]{0,40}?([0-9]+\\.[0-9]+\\.[0-9]+)\\b"

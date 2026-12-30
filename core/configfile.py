@@ -95,6 +95,7 @@ _MAP = {
     "incremental_db": (str, "incremental_db"),
     "incremental_near": (int, "incremental_near"),
     "fp_db": (str, "fp_db"),
+    "no_fp": (bool, "no_fp"),
     # D/E 组
     "report_lang": (str, "report_lang"),
     "lang": (str, "report_lang"),
@@ -135,7 +136,6 @@ _MIN_VALUES = {
     "monitor_runs": 1,
 }
 _MAX_VALUES = {
-    "threads": 256,
     "retries": 10,
     "timeout": 600.0,
     "max_urls": 1000000,

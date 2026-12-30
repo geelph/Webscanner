@@ -169,6 +169,10 @@ class ScanConfig:
     poc_all: bool = False                          # 全库扫描（默认仅指纹匹配+内置集）
     poc_only: bool = False                         # 只运行 PoC 模块
     list_pocs: bool = False                        # 仅列出 PoC 库清单
+    # 优化项 2：模板按指纹预筛选（core/poc_prefilter.py），默认关，
+    # 开启后指纹命中优先、通用保留、明确不匹配的按 mode 处理
+    poc_prefilter: bool = False                    # 是否启用指纹预筛选
+    poc_prefilter_mode: str = "strict"             # strict/prioritize
 
     # 输出
     json_out: str | None = None
@@ -238,6 +242,14 @@ class ScanConfig:
     incremental_db: str | None = None   # 页面指纹库（启用增量扫描）
     incremental_near: int | None = None  # simhash 距离 <=N 视为未变
     fp_db: str | None = None            # 误报规则库（扫描后套用降级/抑制）
+    no_fp: bool = False                 # True=不套用误报库（默认套用默认库，存在时）
+    # ---- 防御侧16项：请求层/超时治理（默认与 scanner getattr 一致） ----
+    max_response_bytes: int = 5 * 1024 * 1024  # 响应体上限（0=不限），截断标注不完整
+    request_deadline: float = 0         # 单请求总截止秒（0=timeout*3）
+    retry_non_idempotent: bool = False  # POST/PATCH 默认不重试（防重复提交）
+    module_timeout: float = 0           # 单模块软超时秒（0=不限）
+    map_task_timeout: float = 0         # map 单任务软超时秒（0=不限）
+    block_circuit_threshold: int = 20   # 连续403/429熔断阈值（0=关）
     # ---- D/E 组：报告语言 / 交付 / Burp / 监控 / Webhook / YAML 规则 ----
     report_lang: str = "zh"             # 报告语言 zh/en（默认中文不变）
     delivery_out: str | None = None     # 交付包 zip 路径
@@ -342,16 +354,19 @@ class ScanConfig:
 # ---- 参数校验（第四批 16）-------------------------------------------
 # 此前 CLI/配置文件只做类型转换：--timeout -5、--delay -1、--rate -10、
 # --max-urls -3、--concurrency 100000 都照单全收，轻则行为怪异
-# （负延迟/负超时让请求层直接抛错或忙等），重则一上来开十万线程
-# 把本机拖垮。入口处统一校验，越界直接报错停扫，不静默钳制——
+# （负延迟/负超时让请求层直接抛错或忙等）。入口处统一校验，
+# 越界直接报错停扫，不静默钳制（threads 例外：用户要求无上限，
+# 只校验 >=1 的整数，开多少线程由用户自己负责）——
 # 用户写错了就该知道，而不是扫出一个和预期完全不同的结果。
+# 仅模块级/分布式并发上限，与 -t/--threads 无关（threads 无上限）
 MAX_THREADS = 256
 MAX_CONCURRENCY = 64
 
-# 字段 -> (下限, 上限, 下限是否开区间, 说明)；0 表示不限制的字段下限为 0
+# 字段 -> (下限, 上限, 下限是否开区间, 说明)；上限 None = 无上限（threads）；
+# 0 表示不限制的字段下限为 0
 _NUMERIC_RULES = {
     "timeout": (0.0, 600.0, True, "请求超时秒数"),
-    "threads": (1, MAX_THREADS, False, "并发线程数"),
+    "threads": (1, None, False, "并发线程数（无上限）"),
     "retries": (0, 10, False, "失败重试次数"),
     "delay": (0.0, 60.0, False, "每请求延迟秒数"),
     "jitter": (0.0, 60.0, False, "随机抖动秒数"),
@@ -376,6 +391,11 @@ _NUMERIC_RULES = {
     "proxy_max_failures": (0, 1000, False, "代理连续失败冷却阈值"),
     "proxy_cooldown": (0.0, 86400.0, False, "代理冷却秒数"),
     "monitor_runs": (1, 100000, False, "监控轮数上限"),
+    "max_response_bytes": (0, 1073741824, False, "响应体上限字节（0=不限）"),
+    "request_deadline": (0.0, 3600.0, False, "单请求总截止秒（0=timeout*3）"),
+    "module_timeout": (0.0, 86400.0, False, "单模块软超时秒（0=不限）"),
+    "map_task_timeout": (0.0, 86400.0, False, "map单任务软超时秒（0=不限）"),
+    "block_circuit_threshold": (0, 100000, False, "连续403/429熔断阈值（0=关）"),
 }
 _INT_FIELDS = frozenset(
     k for k, (lo, _hi, _open, _desc) in _NUMERIC_RULES.items()
@@ -398,8 +418,9 @@ def validate_numeric(name: str, value) -> None:
         raise ConfigError(f"参数 {name}（{desc}）不能是 {value}（非有限数）")
     if name in _INT_FIELDS and int(value) != value:
         raise ConfigError(f"参数 {name}（{desc}）需要整数，实际为 {value!r}")
-    if (value <= lo if lo_open else value < lo) or value > hi:
-        bound = f"({lo}, {hi}]" if lo_open else f"[{lo}, {hi}]"
+    if (value <= lo if lo_open else value < lo) or (hi is not None and value > hi):
+        bound = (f"({lo}, ∞)" if lo_open else f"[{lo}, ∞)") if hi is None else \
+            (f"({lo}, {hi}]" if lo_open else f"[{lo}, {hi}]")
         raise ConfigError(
             f"参数 {name}（{desc}）超出合法范围 {bound}，实际为 {value!r}")
 

@@ -86,17 +86,17 @@ def test_result_dedup():
 def test_risk_score_and_grade():
     r = ScanResult("t")
     assert r.risk_score() == 0 and r.risk_grade() == "良好"
-    r.add("SQL 注入", "CRITICAL", "x")
-    r.add("XSS", "HIGH", "y")
+    r.add("SQL 注入", "CRITICAL", "x", confidence="确认")
+    r.add("XSS", "HIGH", "y", confidence="确认")
     assert r.risk_score() == 25 + 12 == 37
     assert r.risk_grade() == "高危"
     # 同一类别重复叠加被 PER_CATEGORY_CAP 限制，避免单个模块刷爆总分
     for i in range(20):
-        r.add("SQL 注入", "CRITICAL", f"重复{i}")
+        r.add("SQL 注入", "CRITICAL", f"重复{i}", confidence="确认")
     assert r.risk_score() == 30 + 12
     # 总分封顶 100
     for i in range(10):
-        r.add(f"虚构类别{i}", "CRITICAL", f"c{i}")
+        r.add(f"虚构类别{i}", "CRITICAL", f"c{i}", confidence="确认")
     assert r.risk_score() == 100
     assert r.risk_grade() == "严重"
 
@@ -536,7 +536,7 @@ def test_tag_dedup_keeps_higher_severity():
     assert r.add("安全头缺失", "LOW", "缺 X", tag="hdr:x-frame-options") is True
     assert r.add("安全头缺失", "MEDIUM", "缺 X（更准）", tag="hdr:x-frame-options") is True
     assert r.add("安全头缺失", "LOW", "缺 X（噪音）", tag="hdr:x-frame-options") is False
-    assert len(r.findings) == 2
+    assert len(r.findings) == 1  # 防御16项：同tag只留最高等级
 
 
 def test_info_category_discount():
@@ -2497,8 +2497,9 @@ def test_param_validation():
                      ["--timeout", "nan"], ["--delay", "-1"],
                      ["--jitter", "-1"], ["--rate", "-10"],
                      ["--max-urls", "-3"], ["--max-depth", "-1"],
-                     ["--max-requests", "-1"], ["--threads", "99999"],
-                     ["--threads", "0"], ["--retries", "-1"],
+                     ["--max-requests", "-1"],
+                     ["--threads", "0"], ["--threads", "-5"],
+                     ["--retries", "-1"],
                      ["--parallel-workers", "100000"],
                      ["--max-combos", "-1"], ["--max-endpoints", "0"],
                      ["--dump-limit", "-1"], ["--concurrency", "100000"],
@@ -2532,7 +2533,7 @@ def test_param_validation():
 
     # 配置文件：极大值/NaN 同样报错
     import tempfile
-    for text in ("[scanner]\nthreads = 99999\n",
+    for text in ("[scanner]\nthreads = 0\n",
                  "[scanner]\ntimeout = nan\n",
                  "[scanner]\ndelay = -1\n",
                  "[scanner]\nrate = inf\n"):
@@ -2549,13 +2550,26 @@ def test_param_validation():
 
     # 程序化入口：validate_config / run_batch 并发
     for kw in ({"timeout": -1}, {"delay": -0.5}, {"rate": -1},
-               {"max_urls": 0}, {"threads": 100000}):
+               {"max_urls": 0}, {"threads": 0}):
         try:
             validate_config(ScanConfig("http://x", **kw))
         except ConfigError:
             pass
         else:
             raise AssertionError(f"validate_config 未报错: {kw}")
+    # threads 无上限：CLI / 配置文件 / 程序化入口大值均放行
+    validate_config(ScanConfig("http://x", threads=100000))
+    sys.argv = ["main.py", "http://example.com", "--threads", "99999"]
+    try:
+        assert cli.parse_args().threads == 99999
+    finally:
+        sys.argv = old_argv
+    p = tempfile.NamedTemporaryFile("w", suffix=".cfg", delete=False)
+    p.write("[scanner]\nthreads = 99999\n"); p.close()
+    try:
+        assert load_config_file(p.name)["threads"] == 99999
+    finally:
+        os.unlink(p.name)
     assert validate_concurrency(3) == 3
     try:
         run_batch(ScanConfig("http://x"), ["http://x"], concurrency=100000)
