@@ -5,18 +5,18 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-v14.7.0-blue">
+  <img alt="Version" src="https://img.shields.io/badge/version-v14.8.0-blue">
   <img alt="Python" src="https://img.shields.io/badge/python-%3E%3D3.10-blue">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Modules" src="https://img.shields.io/badge/modules-90-orange">
-  <img alt="PoC Templates" src="https://img.shields.io/badge/PoC%20templates-11904-red">
+  <img alt="PoC Templates" src="https://img.shields.io/badge/PoC%20templates-11907-red">
 </p>
 
 > **仅供授权渗透测试与安全研究使用。** 未经目标系统所有者书面授权，不得对任何系统进行扫描或验证。
 
 WebVulnScanner 面向授权安全测试场景，将资产与指纹识别、漏洞检测、PoC 自动化验证、服务级检查、攻击链组装和报告生成整合在同一套工具中。扫描结论尽量附带可复现的请求、响应与证据，便于复核、修复和交付。
 
-当前版本：**v14.7.0**  
+当前版本：**v14.8.0**  
 作者：火柴（[huocai250](https://github.com/huocai250)）
 
 [English README](README.en.md)
@@ -57,6 +57,12 @@ WebVulnScanner 面向授权安全测试场景，将资产与指纹识别、漏�
 | **交付与联动** | 多语言报告、报告与证据一键打包交付、Burp 流量导入与发现导出、持续监控重扫、Webhook 通知（钉钉/飞书/通用） |
 | **多格式报告** | JSON、HTML、Markdown、CSV、PDF、SARIF 2.1.0，支持报告标题与机构名定制 |
 | **可扩展** | YAML 签名模板、自定义 YAML 规则、自定义 PoC、Python 插件与插件市场、模块脚手架和配置文件 |
+
+### v14.8.0 更新重点
+
+- 子域名自动递归扫描 `--recursive-subdomains`：存活子域自动作为新目标跑完整流程，深度/上限可控，passive 不递归
+- PoC 模板增至 **11904** 个：同步 nuclei 新增模板，新增 PaperCut / SonicWall SMA1000 / Movable Type / ActiveMQ / HestiaCP 版本检测
+- PoC 索引重建补漏 28 个模板
 
 ### v14.7.0 更新重点
 
@@ -170,6 +176,10 @@ python main.py https://example.com -y --passive
 # 纯检测模式：关闭利用级验证
 python main.py https://example.com -y --no-exploit
 
+# 子域递归：存活子域名自动作为新目标全流程扫描（默认 1 层、最多 50 个）
+python main.py https://example.com -y --recursive-subdomains
+python main.py https://example.com -y --recursive-subdomains --recursive-depth 2 --recursive-max 20
+
 # 只保留高危及以上发现
 python main.py https://example.com -y --min-severity high
 
@@ -264,6 +274,9 @@ python main.py -h
 | `--parallel` | 被动模块并行执行 |
 | `--parallel-workers N` | 并行模块数，默认 6 |
 | `--no-exploit` | 关闭利用级验证，保留纯检测 |
+| `--recursive-subdomains` | 存活子域名自动递归全流程扫描（passive 下不递归，遵守 `--no-exploit`/`--redact`，显式 `--scope` 时不越界） |
+| `--recursive-depth N` | 子域递归层数，默认 1，最大 5 |
+| `--recursive-max N` | 递归子目标总数上限，默认 50 |
 | `--min-severity LEVEL` | 只保留指定等级及以上发现：`low`、`medium`、`high`、`critical`；默认 `medium` |
 | `--no-http-capture` | 不在发现中附带请求/响应报文 |
 | `--no-chains` | 关闭攻击链组装与 pivot |
@@ -580,6 +593,7 @@ CI 在 Ubuntu 与 Windows 上覆盖 Python 3.10、3.12、3.13 和 3.14，执行�
 
 近期版本：
 
+- **v14.8.0** — 子域名自动递归扫描、PoC 模板增至 11904、新增 5 个 CVE 版本检测。
 - **v14.7.0** — PoC 模板增至 11862（2026 CVE 856）、Proxmox CVE-2026-157312 检测、-t 无上限、防御侧 16 项升级。
 - **v14.6.0** — 回归误报量化、指纹预筛选、headless 执行器、报告 diff、pip 入口、GraphQL/JWT 检测面，模块增至 90 个。
 - **v14.5.0** — 资产发现、WAF 识别、API 测参、越权检测、代理池、断点续扫、增量扫描、多语言报告、交付打包、Burp 联动、持续监控、插件市场与自定义 YAML 规则，模块增至 88 个。

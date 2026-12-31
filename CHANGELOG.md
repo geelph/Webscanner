@@ -2,6 +2,21 @@
 
 ## 未发布
 
+### 🧪 每日 CVE 检测更新（2026-12-31）
+- nuclei-templates 上游 main（83c103e4）自昨日同步点 38ca652 后仅 6 个 chore 提交（EPSS/KEV 标签/签名/checksum），无新增模板；同步其中 1 个实质元数据更新：CVE-2026-156569（Webmin 认证绕过）加 vkev 标签，跳过 3736 个仅 EPSS/签名 churn 的文件
+- 新增内置版本检测模板 3 个：VMware vCenter CVE-2026-149566（sendmail 命令注入，2026-12-30 列入 CISA KEV；8.0 <8.0 U3n build 26005925 / 9.0.x <9.0.2.0400 build 26013648 / 9.1.x <9.1.2.0100 build 26005978，经 SOAP RetrieveServiceContent 版本查询读取 fullName 版本+build）、JetBrains TeamCity CVE-2026-111094（未授权 RCE，VulnCheck 已观察到利用尝试；<2026.2，2026.1 线 <2026.1.4、2025.11 线 <2025.11.8，登录页页脚版本）、Langfuse CVE-2026-160460（Worker RCE，CVSS 9.4；3.140.0-3.227.2 / 4.0.0-4.105.0，修复 3.227.3 / 4.106.0，/api/public/health 版本）；均为指纹/版本检测，不发送利用载荷
+- PaperCut CVE-2026-94182/160616/160618 与已收录的 CVE-2026-160619 同批同修复版，已被现有模板覆盖，不重复建；Trellix HX 三个 KEV 漏洞（CVE-2026-13403/107101/107105）修复靠 Security Content 包、控制台版本号不变，版本检测会误报已修复机器，未收；code-server CVE-2026-111497 登录页不暴露版本，未收
+- 模板总数 11904 → 11907（nuclei 11869、builtin 38）
+
+## v14.8.0
+
+**子域名自动递归扫描与模板持续更新**：存活子域一键自动全流程扫描，PoC 模板增至 11904 个。
+
+### 🔁 子域名自动递归扫描
+- 新增 `--recursive-subdomains`：主目标扫完后，存活子域名（字典 + crt.sh 发现、DNS 存活且 HTTP(S) 有响应）逐个自动作为新目标跑完整流程（全部模块 + PoC + 现有利用模块），报告按子域主机名后缀分别落盘
+- `--recursive-depth` 控制层数（默认 1，最大 5），`--recursive-max` 控制子目标总数上限（默认 50）；BFS 去重防循环，单子域失败不拖垮整批
+- passive 模式不递归；子目标继承 `--no-exploit`/`--redact`/代理/限速，作用域锁定子目标自身，显式 `--scope` 时 scope 外子域跳过；批量 `-f` 模式同样支持
+
 ### 🧪 每日 CVE 检测更新（2026-12-30）
 - 同步 nuclei-templates 上游 main（38ca652，v10.5.5 之后）新增模板 9 个：CVE-2026-102738（NPMplus 路径穿越）、CVE-2026-108107（PHPNuxBill SQL 注入）、CVE-2026-11964（WordPress User Registration 认证绕过）、CVE-2026-150156（OpenCloud 代理认证绕过）、CVE-2026-156125（Snipe-IT 认证绕过）、Milvus 未授权配置泄露、LubeLogger/Quickwit/Warpgate 面板指纹；另同步 3 个实质更新（IBM API Connect 大小写匹配修复、CVE-2024-5806、CVE-2026-110355），跳过 3667 个仅 EPSS/签名元数据的 churn 更新
 - 新增内置版本检测模板 3 个：PaperCut NG/MF CVE-2026-160619 等 7 个漏洞（26.x ≤26.0.7 / 25.x ≤25.0.14 / 24.x 及更早，修复 26.0.8 / 25.0.15）、SonicWall SMA1000 CVE-2026-152654（12.4.x ≤12.4.3-03670，KEV，修复 12.4.3-04052）、Movable Type CVE-2026-139968（修复 9.3.3 / 9.0.13 / 8.8.9，KEV）；均为指纹/版本检测，不发送利用载荷
